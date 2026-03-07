@@ -1,18 +1,31 @@
 [build-system]
-requires = ["setuptools>=42", "wheel"]
+requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "python-ml-data-pipeline-291"
+name = "python-ml-data-pipeline"
 version = "0.1.0"
-description = "A medium python ml data pipeline project demonstrating best practices"
-readme = "README.md"
-requires-python = ">=3.9"
+description = "A medium python ml data pipeline project"
 authors = [
-    {name = "Data Engineer", email = "engineer@example.com"}
+    {name = "Expert Developer", email = "dev@example.com"}
 ]
+requires-python = ">=3.9"
 dependencies = [
     "pandas>=2.0.0",
     "numpy>=1.24.0",
     "scikit-learn>=1.2.0"
+]
+
+[tool.black]
+line-length = 88
+target-version = ['py39']
+
+[tool.isort]
+profile = "black"
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+addopts = "-ra -q --cov=src"
+testpaths = [
+    "tests",
 ]
