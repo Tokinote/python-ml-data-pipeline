@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "python-ml-data-pipeline-291"
+version = "0.1.0"
+description = "A medium python ml data pipeline project demonstrating best practices"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [
+    {name = "Data Engineer", email = "engineer@example.com"}
+]
+dependencies = [
+    "pandas>=2.0.0",
+    "numpy>=1.24.0",
+    "scikit-learn>=1.2.0"
+]
