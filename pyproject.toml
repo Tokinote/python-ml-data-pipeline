@@ -1,31 +1,36 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=42", "wheel"]
 build-backend = "setuptools.build_meta"
-
-[project]
-name = "python-ml-data-pipeline"
-version = "0.1.0"
-description = "A medium python ml data pipeline project"
-authors = [
-    {name = "Expert Developer", email = "dev@example.com"}
-]
-requires-python = ">=3.9"
-dependencies = [
-    "pandas>=2.0.0",
-    "numpy>=1.24.0",
-    "scikit-learn>=1.2.0"
-]
 
 [tool.black]
 line-length = 88
 target-version = ['py39']
+include = '\.pyi?$'
+exclude = '''
+/(  
+    \.git
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | _build
+  | buck-out
+  | build
+  | dist
+)/
+'''
 
 [tool.isort]
 profile = "black"
+line_length = 88
+multi_line_output = 3
+include_trailing_comma = true
+force_grid_wrap = 0
+use_parentheses = true
+ensure_newline_before_comments = true
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-addopts = "-ra -q --cov=src"
+addopts = "-ra -q --cov=src/pipeline --cov-report=term-missing"
 testpaths = [
     "tests",
 ]
