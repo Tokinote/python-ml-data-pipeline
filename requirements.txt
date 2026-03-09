@@ -1,13 +1,13 @@
-# Core data processing
-pandas>=1.5.0
-numpy>=1.23.0
-scikit-learn>=1.1.0
+# Data Processing & Machine Learning
+pandas>=2.0.0
+numpy>=1.24.0
+scikit-learn>=1.2.0
 
-# Data validation and configuration
+# Configuration & Validation
 pydantic>=2.0.0
 PyYAML>=6.0
 
-# Development and testing dependencies
+# Development & Testing Tools
 pytest>=7.0.0
 pytest-cov>=4.0.0
 black>=23.0.0
