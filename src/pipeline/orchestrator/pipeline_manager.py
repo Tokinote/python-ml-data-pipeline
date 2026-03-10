@@ -1,64 +1,60 @@
-import logging
-from typing import Any, Dict, Optional
+from typing import Dict, Any
+from src.pipeline.utils.logger import get_logger
+from src.pipeline.extractor import DataExtractor
+from src.pipeline.processor import DataProcessor
+from src.pipeline.loader import DataLoader
+from src.pipeline.validation.validator import DataValidator
+from src.pipeline.monitoring.metrics import MetricsCollector
 
-from pipeline.extractor import Extractor
-from pipeline.processor import Processor
-from pipeline.loader import Loader
-from pipeline.validation.validator import Validator
-
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 class PipelineManager:
     """
-    Manages the execution of the ML data pipeline.
-    Coordinates extraction, validation, processing, and loading.
+    Orchestrates the execution of the entire ML data pipeline.
     """
+    def __init__(self, config: Dict[str, Any]):
+        self.config = config
+        self.metrics = MetricsCollector()
+        self._initialize_components()
 
-    def __init__(
-        self,
-        extractor: Extractor,
-        validator: Validator,
-        processor: Processor,
-        loader: Loader
-    ) -> None:
-        self.extractor = extractor
-        self.validator = validator
-        self.processor = processor
-        self.loader = loader
+    def _initialize_components(self) -> None:
+        """Extracted component initialization into a dedicated method."""
+        logger.info("Initializing pipeline components")
+        self.extractor = DataExtractor(self.config.get("extraction", {}))
+        self.processor = DataProcessor(self.config.get("processing", {}))
+        self.validator = DataValidator(self.config.get("validation", {}))
+        self.loader = DataLoader(self.config.get("loading", {}))
 
-    def run(self, source_config: Dict[str, Any], target_config: Dict[str, Any]) -> Optional[Any]:
-        """
-        Execute the full pipeline.
-        
-        Args:
-            source_config: Configuration for data extraction.
-            target_config: Configuration for data loading.
-            
-        Returns:
-            The final result of the pipeline execution, or None if failed.
-        """
-        logger.info("Starting pipeline execution.")
-        
+    def run(self) -> bool:
+        """Execute the pipeline steps sequentially."""
+        logger.info("Starting ML data pipeline execution")
+        self.metrics.start_run()
         try:
-            # 1. Extract
-            logger.info("Extracting data...")
-            raw_data = self.extractor.extract(source_config)
+            raw_data = self._extract_data()
+            processed_data = self._process_data(raw_data)
+            self._validate_data(processed_data)
+            self._load_data(processed_data)
             
-            # 2. Validate
-            logger.info("Validating raw data...")
-            self.validator.validate(raw_data)
-            
-            # 3. Process
-            logger.info("Processing data...")
-            processed_data = self.processor.process(raw_data)
-            
-            # 4. Load
-            logger.info("Loading processed data...")
-            result = self.loader.load(processed_data, target_config)
-            
-            logger.info("Pipeline execution completed successfully.")
-            return result
-            
+            self.metrics.end_run(status="success")
+            logger.info("Pipeline execution completed successfully")
+            return True
         except Exception as e:
+            self.metrics.end_run(status="failed", error=str(e))
             logger.error(f"Pipeline execution failed: {str(e)}")
-            raise
+            return False
+
+    def _extract_data(self) -> Any:
+        logger.info("Step 1: Extracting data")
+        return self.extractor.extract()
+
+    def _process_data(self, data: Any) -> Any:
+        logger.info("Step 2: Processing data")
+        return self.processor.process(data)
+
+    def _validate_data(self, data: Any) -> None:
+        logger.info("Step 3: Validating data")
+        self.validator.validate(data)
+
+    def _load_data(self, data: Any) -> None:
+        logger.info("Step 4: Loading data")
+        self.loader.load(data)
