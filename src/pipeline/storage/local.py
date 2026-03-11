@@ -1,47 +1,70 @@
 import os
-import json
 import pandas as pd
-from typing import Any, Dict, Union
-from .base import BaseStorage
+import json
+from typing import Any, Union, Dict
+from src.pipeline.storage.base import BaseStorage
+from src.pipeline.utils.logger import get_logger
 
+logger = get_logger(__name__)
 
 class LocalStorage(BaseStorage):
-    """Local file system storage implementation."""
+    """Local file system implementation for storage."""
     
-    def __init__(self, base_path: str):
+    def __init__(self, base_path: str = "./data"):
         self.base_path = base_path
-        
-    def _get_full_path(self, path: str) -> str:
-        """Constructs the absolute path."""
-        return os.path.join(self.base_path, path.lstrip('/'))
+        os.makedirs(self.base_path, exist_ok=True)
+        logger.info(f"Initialized LocalStorage at {self.base_path}")
 
-    def read(self, path: str, format: str = "csv") -> Union[pd.DataFrame, Dict[str, Any]]:
-        """Reads data from the local file system."""
-        full_path = self._get_full_path(path)
+    def save(self, data: Union[pd.DataFrame, Dict[str, Any]], path: str) -> None:
+        """Save data to local path, creating parent directories if they don't exist."""
+        full_path = os.path.join(self.base_path, path)
+        
+        # Fix: Create parent directories before saving to prevent FileNotFoundError
+        parent_dir = os.path.dirname(full_path)
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+            
+        if isinstance(data, pd.DataFrame):
+            if full_path.endswith('.csv'):
+                data.to_csv(full_path, index=False)
+            elif full_path.endswith('.parquet'):
+                data.to_parquet(full_path, index=False)
+            else:
+                raise ValueError(f"Unsupported format for DataFrame: {path}")
+        elif isinstance(data, dict):
+            if full_path.endswith('.json'):
+                with open(full_path, 'w') as f:
+                    json.dump(data, f, indent=4)
+            else:
+                raise ValueError(f"Unsupported format for Dict: {path}")
+        else:
+            raise TypeError(f"Unsupported data type: {type(data)}")
+            
+        logger.debug(f"Successfully saved data to {full_path}")
+
+    def load(self, path: str) -> Union[pd.DataFrame, Dict[str, Any]]:
+        """Load data from a local path."""
+        full_path = os.path.join(self.base_path, path)
+        
         if not os.path.exists(full_path):
+            logger.error(f"File not found: {full_path}")
             raise FileNotFoundError(f"File not found: {full_path}")
             
-        if format == "csv":
+        if full_path.endswith('.csv'):
             return pd.read_csv(full_path)
-        elif format == "json":
-            with open(full_path, "r", encoding="utf-8") as f:
+        elif full_path.endswith('.parquet'):
+            return pd.read_parquet(full_path)
+        elif full_path.endswith('.json'):
+            with open(full_path, 'r') as f:
                 return json.load(f)
         else:
-            raise ValueError(f"Unsupported format: {format}")
+            raise ValueError(f"Unsupported format: {path}")
 
-    def write(self, data: Union[pd.DataFrame, Dict[str, Any]], path: str, format: str = "csv") -> None:
-        """Writes data to the local file system."""
-        full_path = self._get_full_path(path)
-        
-        # Ensure parent directories exist before writing to prevent FileNotFoundError
-        os.makedirs(os.path.dirname(full_path), exist_ok=True)
-        
-        if format == "csv":
-            if not isinstance(data, pd.DataFrame):
-                raise TypeError("Data must be a pandas DataFrame for csv format")
-            data.to_csv(full_path, index=False)
-        elif format == "json":
-            with open(full_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4)
+    def delete(self, path: str) -> None:
+        """Delete file from local storage."""
+        full_path = os.path.join(self.base_path, path)
+        if os.path.exists(full_path):
+            os.remove(full_path)
+            logger.debug(f"Deleted file {full_path}")
         else:
-            raise ValueError(f"Unsupported format: {format}")
+            logger.warning(f"Attempted to delete non-existent file: {full_path}")

@@ -1,53 +1,40 @@
-"""Base storage interface."""
 from abc import ABC, abstractmethod
-from typing import List
-
+from typing import Any, Union, Dict
+import pandas as pd
 
 class BaseStorage(ABC):
-    """Abstract base class for storage backends in the data pipeline."""
-
+    """Abstract base class for storage implementations."""
+    
     @abstractmethod
-    def read(self, path: str) -> bytes:
-        """Read data from the given path.
-
+    def save(self, data: Union[pd.DataFrame, Dict[str, Any]], path: str) -> None:
+        """
+        Save data to the storage backend.
+        
         Args:
-            path (str): The path to the file.
-
-        Returns:
-            bytes: The file contents.
+            data: The data to save (DataFrame or Dict)
+            path: The relative path or key where data should be saved
         """
         pass
 
     @abstractmethod
-    def write(self, path: str, data: bytes) -> None:
-        """Write data to the given path.
-
+    def load(self, path: str) -> Union[pd.DataFrame, Dict[str, Any]]:
+        """
+        Load data from the storage backend.
+        
         Args:
-            path (str): The destination path.
-            data (bytes): The data to write.
+            path: The relative path or key where data is located
+            
+        Returns:
+            Loaded data as a DataFrame or Dict
         """
         pass
 
     @abstractmethod
-    def exists(self, path: str) -> bool:
-        """Check if a path exists.
-
-        Args:
-            path (str): The path to check.
-
-        Returns:
-            bool: True if the path exists, False otherwise.
+    def delete(self, path: str) -> None:
         """
-        pass
-
-    @abstractmethod
-    def list_files(self, prefix: str) -> List[str]:
-        """List files matching a prefix or within a directory.
-
+        Delete data from the storage backend.
+        
         Args:
-            prefix (str): Directory or prefix to search.
-
-        Returns:
-            List[str]: A list of file paths.
+            path: The relative path or key to delete
         """
         pass
