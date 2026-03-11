@@ -1,48 +1,41 @@
 import time
-from typing import Dict, Any, Optional
 import logging
+from typing import Dict, Any
 
 logger = logging.getLogger(__name__)
 
-class MetricsTracker:
-    """Tracks metrics, counters, and execution times for pipeline components."""
+class MetricsCollector:
+    """
+    Collects performance and operational metrics for the pipeline.
+    """
+    def __init__(self):
+        self.counters: Dict[str, int] = {}
+        self.timers: Dict[str, float] = {}
+        self._active_timers: Dict[str, float] = {}
 
-    def __init__(self) -> None:
-        self._metrics: Dict[str, Any] = {}
-        self._start_times: Dict[str, float] = {}
+    def record(self, metric_name: str, value: int = 1) -> None:
+        """Records or increments a counter metric."""
+        if metric_name not in self.counters:
+            self.counters[metric_name] = 0
+        self.counters[metric_name] += value
 
-    def start_timer(self, name: str) -> None:
-        """Start a timer for a specific pipeline operation."""
-        self._start_times[name] = time.time()
+    def start_timer(self, timer_name: str) -> None:
+        """Starts a timer for tracking duration."""
+        self._active_timers[timer_name] = time.time()
 
-    def stop_timer(self, name: str) -> Optional[float]:
-        """Stop a timer and record the duration."""
-        if name not in self._start_times:
-            logger.warning(f"Attempted to stop timer '{name}' which was never started.")
-            return None
-        
-        elapsed = time.time() - self._start_times[name]
-        self.record_metric(f"{name}_duration_seconds", elapsed)
-        del self._start_times[name]
-        return elapsed
-
-    def record_metric(self, name: str, value: Any) -> None:
-        """Record a single metric value (e.g., row count, null count)."""
-        self._metrics[name] = value
-
-    def increment_metric(self, name: str, amount: int = 1) -> None:
-        """Increment a numerical metric by a specified amount."""
-        current = self._metrics.get(name, 0)
-        if not isinstance(current, (int, float)):
-            logger.warning(f"Cannot increment non-numeric metric '{name}'.")
-            return
-        self._metrics[name] = current + amount
+    def stop_timer(self, timer_name: str) -> None:
+        """Stops a timer and records the duration."""
+        if timer_name in self._active_timers:
+            start_time = self._active_timers.pop(timer_name)
+            duration = time.time() - start_time
+            self.timers[timer_name] = duration
+        else:
+            # Fixed issue where stopping a non-existent timer would throw KeyError
+            logger.debug(f"Attempted to stop timer '{timer_name}' that was not started or already stopped.")
 
     def get_metrics(self) -> Dict[str, Any]:
-        """Retrieve all recorded metrics."""
-        return self._metrics.copy()
-
-    def clear(self) -> None:
-        """Clear all tracked metrics and active timers."""
-        self._metrics.clear()
-        self._start_times.clear()
+        """Returns all recorded metrics."""
+        return {
+            "counters": self.counters,
+            "timers": self.timers
+        }
