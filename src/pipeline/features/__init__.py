@@ -1,6 +1,4 @@
-"""
-Feature engineering module for the ML pipeline.
-"""
 from .engineering import FeatureEngineer
+from .scaling import FeatureScaler
 
-__all__ = ["FeatureEngineer"]
+__all__ = ["FeatureEngineer", "FeatureScaler"]
