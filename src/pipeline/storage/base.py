@@ -1,40 +1,45 @@
 from abc import ABC, abstractmethod
-from typing import Any, Union, Dict
+from typing import Any, Dict, Union
 import pandas as pd
 
-class BaseStorage(ABC):
-    """Abstract base class for storage implementations."""
-    
-    @abstractmethod
-    def save(self, data: Union[pd.DataFrame, Dict[str, Any]], path: str) -> None:
-        """
-        Save data to the storage backend.
-        
-        Args:
-            data: The data to save (DataFrame or Dict)
-            path: The relative path or key where data should be saved
-        """
-        pass
+class StorageBackend(ABC):
+    """Abstract base class for storage backends."""
 
     @abstractmethod
-    def load(self, path: str) -> Union[pd.DataFrame, Dict[str, Any]]:
-        """
-        Load data from the storage backend.
-        
+    def save_data(self, data: Union[pd.DataFrame, Dict[str, Any]], path: str, **kwargs) -> str:
+        """Save data to the storage backend.
+
         Args:
-            path: The relative path or key where data is located
-            
+            data: The data to save (DataFrame or dict).
+            path: The relative path or key to save to.
+            **kwargs: Additional backend-specific arguments.
+
         Returns:
-            Loaded data as a DataFrame or Dict
+            str: The full path or URI where data was saved.
         """
         pass
 
     @abstractmethod
-    def delete(self, path: str) -> None:
-        """
-        Delete data from the storage backend.
-        
+    def load_data(self, path: str, **kwargs) -> Union[pd.DataFrame, Dict[str, Any]]:
+        """Load data from the storage backend.
+
         Args:
-            path: The relative path or key to delete
+            path: The relative path or key to load from.
+            **kwargs: Additional backend-specific arguments.
+
+        Returns:
+            The loaded data.
+        """
+        pass
+
+    @abstractmethod
+    def exists(self, path: str) -> bool:
+        """Check if a path exists in the storage backend.
+
+        Args:
+            path: The path or key to check.
+
+        Returns:
+            bool: True if it exists, False otherwise.
         """
         pass
