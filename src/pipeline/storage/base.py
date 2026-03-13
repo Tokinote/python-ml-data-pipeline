@@ -1,45 +1,58 @@
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Union
-import pandas as pd
+from typing import Any
 
-class StorageBackend(ABC):
-    """Abstract base class for storage backends."""
+
+class BaseStorage(ABC):
+    """Abstract base class defining the standard interface for storage backends."""
 
     @abstractmethod
-    def save_data(self, data: Union[pd.DataFrame, Dict[str, Any]], path: str, **kwargs) -> str:
-        """Save data to the storage backend.
-
+    def save(self, data: Any, path: str, **kwargs) -> None:
+        """
+        Save data to the specified path.
+        
         Args:
-            data: The data to save (DataFrame or dict).
-            path: The relative path or key to save to.
-            **kwargs: Additional backend-specific arguments.
-
-        Returns:
-            str: The full path or URI where data was saved.
+            data (Any): The data to save (e.g., DataFrame, dict, string).
+            path (str): The relative destination path.
+            **kwargs: Additional backend-specific save parameters.
         """
         pass
 
     @abstractmethod
-    def load_data(self, path: str, **kwargs) -> Union[pd.DataFrame, Dict[str, Any]]:
-        """Load data from the storage backend.
-
+    def load(self, path: str, **kwargs) -> Any:
+        """
+        Load data from the specified path.
+        
         Args:
-            path: The relative path or key to load from.
-            **kwargs: Additional backend-specific arguments.
-
+            path (str): The relative path to load data from.
+            **kwargs: Additional backend-specific load parameters.
+            
         Returns:
-            The loaded data.
+            Any: The loaded data.
         """
         pass
 
     @abstractmethod
     def exists(self, path: str) -> bool:
-        """Check if a path exists in the storage backend.
-
+        """
+        Check if a file exists at the specified path.
+        
         Args:
-            path: The path or key to check.
-
+            path (str): The path to check.
+            
         Returns:
-            bool: True if it exists, False otherwise.
+            bool: True if the file exists, False otherwise.
+        """
+        pass
+
+    @abstractmethod
+    def delete(self, path: str) -> bool:
+        """
+        Delete the file at the specified path.
+        
+        Args:
+            path (str): The path of the file to delete.
+            
+        Returns:
+            bool: True if deleted successfully, False otherwise.
         """
         pass
