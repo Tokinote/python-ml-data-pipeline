@@ -1,15 +1,19 @@
 class PipelineError(Exception):
-    """Base exception for pipeline errors."""
+    """Base exception for the data pipeline."""
     pass
 
-class ExtractionError(PipelineError):
-    """Raised when data extraction fails."""
+class ExtractorError(PipelineError):
+    """Exception raised for errors during data extraction."""
     pass
 
-class ProcessingError(PipelineError):
-    """Raised when data processing fails."""
+class LoaderError(PipelineError):
+    """Exception raised for errors during data loading."""
     pass
 
-class ValidationError(PipelineError):
-    """Raised when data validation fails."""
+class ProcessorError(PipelineError):
+    """Exception raised for errors during data processing."""
+    pass
+
+class ConfigurationError(PipelineError):
+    """Exception raised for configuration related errors."""
     pass
