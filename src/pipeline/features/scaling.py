@@ -1,38 +1,64 @@
 import pandas as pd
-from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler
+import numpy as np
 import logging
 
 logger = logging.getLogger(__name__)
 
-class FeatureScaler:
-    """
-    Scales numeric features using standard, minmax, or robust scaling.
-    """
+class DataScaler:
+    """Scales numerical features using standardization or min-max normalization."""
+    
     def __init__(self, method: str = 'standard'):
         self.method = method
-        self.scaler = self._get_scaler()
+        self.params_ = {}
+        self.epsilon = 1e-8  # Prevents division by zero
 
-    def _get_scaler(self):
-        if self.method == 'standard':
-            return StandardScaler()
-        elif self.method == 'minmax':
-            return MinMaxScaler()
-        elif self.method == 'robust':
-            return RobustScaler()
-        else:
-            raise ValueError(f"Unknown scaling method: {self.method}")
+    def fit(self, X):
+        if not isinstance(X, pd.DataFrame):
+            X = pd.DataFrame(X)
 
-    def fit(self, df: pd.DataFrame) -> 'FeatureScaler':
-        logger.info(f"Fitting scaler using {self.method} method")
-        self.scaler.fit(df)
+        for col in X.columns:
+            if self.method == 'standard':
+                mean = X[col].mean()
+                std = X[col].std()
+                
+                if pd.isna(std) or std == 0:
+                    logger.warning(f"Column '{col}' has zero variance. Setting scaling std to 1.0")
+                    std = 1.0
+                    
+                self.params_[col] = {'mean': mean, 'std': std}
+                
+            elif self.method == 'minmax':
+                col_min = X[col].min()
+                col_max = X[col].max()
+                self.params_[col] = {'min': col_min, 'max': col_max}
+            else:
+                raise ValueError(f"Unknown scaling method: {self.method}")
         return self
 
-    def transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        logger.info("Transforming data with fitted scaler")
-        # Fix: ensure we return a DataFrame with original columns and index rather than a numpy array
-        scaled_array = self.scaler.transform(df)
-        return pd.DataFrame(scaled_array, columns=df.columns, index=df.index)
+    def transform(self, X):
+        is_df = isinstance(X, pd.DataFrame)
+        df = X.copy() if is_df else pd.DataFrame(X)
 
-    def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        self.fit(df)
-        return self.transform(df)
+        for col in df.columns:
+            if col not in self.params_:
+                continue
+
+            if self.method == 'standard':
+                mean = self.params_[col]['mean']
+                std = self.params_[col]['std']
+                df[col] = (df[col] - mean) / (std + self.epsilon)
+                
+            elif self.method == 'minmax':
+                col_min = self.params_[col]['min']
+                col_max = self.params_[col]['max']
+                scale = (col_max - col_min)
+                
+                if scale == 0:
+                    scale = 1.0  # Prevent division by zero when min == max
+                    
+                df[col] = (df[col] - col_min) / (scale + self.epsilon)
+
+        return df if is_df else df.values
+
+    def fit_transform(self, X):
+        return self.fit(X).transform(X)
