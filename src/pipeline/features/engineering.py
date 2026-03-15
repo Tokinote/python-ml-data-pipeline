@@ -1,54 +1,69 @@
 import logging
 import pandas as pd
-import numpy as np
-from typing import List, Dict, Any
+from typing import Optional, Dict, Any
+
+from src.pipeline.features.scaling import FeatureScaler
+from src.pipeline.features.encoding import CategoricalEncoder
+from src.pipeline.features.imputation import DataImputer
+from src.pipeline.features.selection import FeatureSelector
 
 logger = logging.getLogger(__name__)
 
-class FeatureEngineer:
-    """Handles standard feature engineering tasks for the ML data pipeline."""
 
-    def __init__(self, config: Dict[str, Any] = None):
-        self.config = config or {}
-        logger.info("Initialized FeatureEngineer")
+class FeatureEngineeringPipeline:
+    """
+    Orchestrates the feature engineering process.
+    Refactored to cleanly encapsulate the sequential application of:
+    - Imputation
+    - Encoding
+    - Scaling
+    - Feature Selection
+    """
+    
+    def __init__(self, config: Dict[str, Any]):
+        self.config = config
+        self.imputer = DataImputer(config.get("imputation", {}))
+        self.encoder = CategoricalEncoder(config.get("encoding", {}))
+        self.scaler = FeatureScaler(config.get("scaling", {}))
+        self.selector = FeatureSelector(config.get("selection", {}))
+        self._is_fitted = False
 
-    def create_interaction_terms(self, df: pd.DataFrame, col1: str, col2: str, operation: str = 'mul') -> pd.DataFrame:
-        """Create interaction terms between two numerical columns."""
-        logger.debug(f"Creating interaction term between {col1} and {col2} using {operation}")
-        df_out = df.copy()
-        new_col = f"{col1}_{operation}_{col2}"
+    def fit(self, df: pd.DataFrame, target_col: Optional[str] = None) -> 'FeatureEngineeringPipeline':
+        logger.info("Fitting feature engineering pipeline...")
         
-        if operation == 'mul':
-            df_out[new_col] = df_out[col1] * df_out[col2]
-        elif operation == 'add':
-            df_out[new_col] = df_out[col1] + df_out[col2]
-        elif operation == 'div':
-            df_out[new_col] = df_out[col1] / df_out[col2].replace(0, np.nan)
-        elif operation == 'sub':
-            df_out[new_col] = df_out[col1] - df_out[col2]
+        y = df[target_col] if target_col and target_col in df.columns else None
+        X = df.drop(columns=[target_col]) if target_col and target_col in df.columns else df.copy()
+
+        X = self.imputer.fit_transform(X)
+        X = self.encoder.fit_transform(X)
+        X = self.scaler.fit_transform(X)
+        
+        if y is not None:
+            self.selector.fit(X, y)
         else:
-            logger.error(f"Unsupported operation: {operation}")
-            raise ValueError(f"Unsupported operation: {operation}")
+            self.selector.fit(X)
             
-        return df_out
+        self._is_fitted = True
+        logger.info("Feature engineering pipeline fitted successfully.")
+        return self
 
-    def encode_categorical(self, df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
-        """One-hot encode categorical features."""
-        logger.debug(f"Encoding categorical columns: {columns}")
-        return pd.get_dummies(df, columns=columns, drop_first=True)
-
-    def extract_datetime_features(self, df: pd.DataFrame, date_column: str) -> pd.DataFrame:
-        """Extract year, month, day, hour, and dayofweek from a datetime column."""
-        logger.debug(f"Extracting datetime features from {date_column}")
-        df_out = df.copy()
-        
-        if not pd.api.types.is_datetime64_any_dtype(df_out[date_column]):
-            df_out[date_column] = pd.to_datetime(df_out[date_column])
+    def transform(self, df: pd.DataFrame, target_col: Optional[str] = None) -> pd.DataFrame:
+        if not self._is_fitted:
+            raise RuntimeError("Pipeline must be fitted before calling transform.")
             
-        df_out[f"{date_column}_year"] = df_out[date_column].dt.year
-        df_out[f"{date_column}_month"] = df_out[date_column].dt.month
-        df_out[f"{date_column}_day"] = df_out[date_column].dt.day
-        df_out[f"{date_column}_hour"] = df_out[date_column].dt.hour
-        df_out[f"{date_column}_dayofweek"] = df_out[date_column].dt.dayofweek
+        logger.info("Transforming data through feature engineering pipeline...")
+        y = df[target_col] if target_col and target_col in df.columns else None
+        X = df.drop(columns=[target_col]) if target_col and target_col in df.columns else df.copy()
+
+        X = self.imputer.transform(X)
+        X = self.encoder.transform(X)
+        X = self.scaler.transform(X)
+        X = self.selector.transform(X)
         
-        return df_out
+        if y is not None:
+            X[target_col] = y.values
+            
+        return X
+
+    def fit_transform(self, df: pd.DataFrame, target_col: Optional[str] = None) -> pd.DataFrame:
+        return self.fit(df, target_col).transform(df, target_col)

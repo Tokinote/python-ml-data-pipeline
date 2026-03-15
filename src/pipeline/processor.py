@@ -1,55 +1,48 @@
+import logging
 import pandas as pd
-from typing import Optional, Dict, Any
-from src.pipeline.utils.logger import get_logger
-from src.pipeline.exceptions import PipelineProcessingError
+from typing import Dict, Any
 
-logger = get_logger(__name__)
+from src.pipeline.features.engineering import FeatureEngineeringPipeline
+from src.pipeline.validation.validator import DataValidator
+from src.pipeline.exceptions import ProcessingError
+
+logger = logging.getLogger(__name__)
+
 
 class DataProcessor:
     """
-    Responsible for transforming and cleaning raw data.
-    Refactored to break down complex transformations into smaller, testable private methods.
+    Core processor for the ML Data Pipeline.
+    Refactored to delegate feature engineering logic to FeatureEngineeringPipeline,
+    simplifying the processor's responsibilities to just orchestration and validation.
     """
-    def __init__(self, config: Optional[Dict[str, Any]] = None):
-        self.config = config or {}
-        self._features_to_scale = self.config.get("scale_features", [])
-        self._fill_method = self.config.get("fill_missing_method", "ffill")
+    
+    def __init__(self, config: Dict[str, Any]):
+        self.config = config
+        self.validator = DataValidator(config.get("validation", {}))
+        self.feature_pipeline = FeatureEngineeringPipeline(config.get("features", {}))
+        self.target_col = config.get("target_col", "target")
 
-    def process(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Main entry point for data processing pipeline."""
-        logger.info("Starting data processing")
+    def process_train_data(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Process training data: validate, fit, and transform."""
+        logger.info("Starting processing of training data.")
         try:
-            df = self._handle_missing_values(df)
-            df = self._normalize_features(df)
-            df = self._encode_categorical(df)
-            logger.info("Data processing completed successfully")
-            return df
+            self.validator.validate(df)
+            processed_df = self.feature_pipeline.fit_transform(df, target_col=self.target_col)
+            logger.info("Training data processing completed successfully.")
+            return processed_df
         except Exception as e:
-            logger.error(f"Error during data processing: {str(e)}")
-            raise PipelineProcessingError(f"Failed to process data: {str(e)}") from e
+            logger.error(f"Failed to process training data: {str(e)}")
+            raise ProcessingError(f"Training data processing failed: {str(e)}") from e
 
-    def _handle_missing_values(self, df: pd.DataFrame) -> pd.DataFrame:
-        logger.debug(f"Handling missing values using method: {self._fill_method}")
-        # Standardize missing value handling
-        if self._fill_method == "ffill":
-            return df.ffill().bfill()
-        elif self._fill_method == "median":
-            return df.fillna(df.median(numeric_only=True))
-        return df.dropna()
-
-    def _normalize_features(self, df: pd.DataFrame) -> pd.DataFrame:
-        logger.debug("Normalizing selected numerical features")
-        for col in self._features_to_scale:
-            if col in df.columns:
-                mean_val = df[col].mean()
-                std_val = df[col].std()
-                if std_val != 0:
-                    df[col] = (df[col] - mean_val) / std_val
-        return df
-
-    def _encode_categorical(self, df: pd.DataFrame) -> pd.DataFrame:
-        logger.debug("Encoding categorical variables")
-        categorical_cols = df.select_dtypes(include=['object', 'category']).columns
-        if not categorical_cols.empty:
-            df = pd.get_dummies(df, columns=categorical_cols, drop_first=True)
-        return df
+    def process_inference_data(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Process inference data: validate and transform using fitted pipeline."""
+        logger.info("Starting processing of inference data.")
+        try:
+            # Validation might have different parameters during inference if needed
+            self.validator.validate(df, is_train=False)
+            processed_df = self.feature_pipeline.transform(df, target_col=self.target_col)
+            logger.info("Inference data processing completed successfully.")
+            return processed_df
+        except Exception as e:
+            logger.error(f"Failed to process inference data: {str(e)}")
+            raise ProcessingError(f"Inference data processing failed: {str(e)}") from e
