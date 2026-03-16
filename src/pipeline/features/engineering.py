@@ -1,80 +1,54 @@
-"""
-Feature Engineering Module.
-
-This module provides classes and functions for creating new features
-from existing data in the ML pipeline. It includes utilities for
-datetime extraction, polynomial feature generation, and custom
-mathematical transformations.
-"""
 import pandas as pd
-import numpy as np
-from typing import List, Optional
+from typing import Dict, Any
+from ..utils.logger import get_logger
+from .imputation import DataImputer
+from .encoding import CategoricalEncoder
+from .scaling import FeatureScaler
+
+logger = get_logger(__name__)
 
 class FeatureEngineer:
     """
-    Main class for orchestrating feature engineering steps.
-
-    Attributes:
-        target_col (Optional[str]): The name of the target column, if any.
-        features_created (List[str]): A track record of newly created features.
+    Coordinates the feature engineering pipeline.
+    Refactored to delegate to specific feature transformation modules (imputation, encoding, scaling).
     """
-
-    def __init__(self, target_col: Optional[str] = None):
+    def __init__(self, config: Dict[str, Any]):
+        self.config = config
+        self._imputer = DataImputer(config.get("imputation", {}))
+        self._encoder = CategoricalEncoder(config.get("encoding", {}))
+        self._scaler = FeatureScaler(config.get("scaling", {}))
+        
+    def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
         """
-        Initialize the FeatureEngineer.
-
-        Args:
-            target_col (Optional[str]): The target column to exclude from transformations.
+        Fits the transformers on the data and returns the transformed dataframe.
+        Should be used on training data.
         """
-        self.target_col = target_col
-        self.features_created: List[str] = []
+        logger.info("Starting feature engineering fit_transform pipeline")
+        df_processed = df.copy()
+        
+        # 1. Imputation
+        df_processed = self._imputer.fit_transform(df_processed)
+        
+        # 2. Encoding
+        df_processed = self._encoder.fit_transform(df_processed)
+        
+        # 3. Scaling
+        df_processed = self._scaler.fit_transform(df_processed)
+        
+        logger.info(f"Feature engineering complete. Output shape: {df_processed.shape}")
+        return df_processed
 
-    def extract_datetime_features(self, df: pd.DataFrame, column: str) -> pd.DataFrame:
+    def transform(self, df: pd.DataFrame) -> pd.DataFrame:
         """
-        Extract datetime components (year, month, day, dayofweek) from a date column.
-
-        Args:
-            df (pd.DataFrame): The input dataframe.
-            column (str): The name of the datetime column.
-
-        Returns:
-            pd.DataFrame: A new dataframe with the extracted datetime features added.
-
-        Raises:
-            ValueError: If the specified column is not in the dataframe.
+        Transforms the data using already fitted transformers.
+        Should be used on validation/test/inference data.
         """
-        if column not in df.columns:
-            raise ValueError(f"Column {column} not found in dataframe.")
-
-        df = df.copy()
-        df[column] = pd.to_datetime(df[column])
-        df[f"{column}_year"] = df[column].dt.year
-        df[f"{column}_month"] = df[column].dt.month
-        df[f"{column}_day"] = df[column].dt.day
-        df[f"{column}_dayofweek"] = df[column].dt.dayofweek
-
-        new_features = [f"{column}_year", f"{column}_month", f"{column}_day", f"{column}_dayofweek"]
-        self.features_created.extend(new_features)
-
-        return df
-
-    def create_polynomial_features(self, df: pd.DataFrame, columns: List[str], degree: int = 2) -> pd.DataFrame:
-        """
-        Generate polynomial and interaction features.
-
-        Args:
-            df (pd.DataFrame): The input dataframe.
-            columns (List[str]): Columns to generate polynomial features for.
-            degree (int, optional): The maximum degree of polynomial features. Defaults to 2.
-
-        Returns:
-            pd.DataFrame: The dataframe with added polynomial features.
-        """
-        df = df.copy()
-        for col in columns:
-            if col in df.columns:
-                for d in range(2, degree + 1):
-                    new_col = f"{col}_poly_{d}"
-                    df[new_col] = df[col] ** d
-                    self.features_created.append(new_col)
-        return df
+        logger.info("Starting feature engineering transform pipeline")
+        df_processed = df.copy()
+        
+        df_processed = self._imputer.transform(df_processed)
+        df_processed = self._encoder.transform(df_processed)
+        df_processed = self._scaler.transform(df_processed)
+        
+        logger.info(f"Feature engineering transform complete. Output shape: {df_processed.shape}")
+        return df_processed
