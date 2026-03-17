@@ -1,59 +1,64 @@
 import pandas as pd
+import numpy as np
 from typing import List, Dict, Union, Optional
-from sklearn.impute import SimpleImputer
-import logging
+from pipeline.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
-class MissingValueImputer:
-    """Imputes missing values in dataframes."""
+class Imputer:
+    """
+    Handles missing value imputation for both numerical and categorical features.
+    """
     
-    def __init__(self, strategy: str = 'mean', fill_value: Optional[Union[int, float, str]] = None):
-        """
-        Args:
-            strategy: 'mean', 'median', 'most_frequent', or 'constant'
-            fill_value: Value to use when strategy is 'constant'
-        """
-        self.strategy = strategy
+    def __init__(self, numeric_strategy: str = "mean", categorical_strategy: str = "mode", fill_value: any = None):
+        self.numeric_strategy = numeric_strategy
+        self.categorical_strategy = categorical_strategy
         self.fill_value = fill_value
-        self.imputers: Dict[str, SimpleImputer] = {}
-        self._is_fitted = False
+        self._statistics = {}
         
-    def fit(self, df: pd.DataFrame, columns: List[str]) -> 'MissingValueImputer':
-        """Fit imputers to the specified columns."""
-        for col in columns:
-            if col not in df.columns:
-                logger.warning(f"Column {col} not found in dataframe during fit.")
-                continue
-                
-            imputer = SimpleImputer(strategy=self.strategy, fill_value=self.fill_value)
-            
-            # Skip fitting if column is entirely NaN and strategy isn't constant
-            if df[col].isna().all() and self.strategy != 'constant':
-                logger.warning(f"Column {col} is entirely NaN. Cannot fit with strategy {self.strategy}.")
-                continue
-                
-            imputer.fit(df[[col]])
-            self.imputers[col] = imputer
-            
-        self._is_fitted = True
+    def fit(self, df: pd.DataFrame, columns: Optional[List[str]] = None) -> 'Imputer':
+        """
+        Calculates the statistics for imputation.
+        """
+        cols_to_fit = columns if columns else df.columns
+        
+        for col in cols_to_fit:
+            if pd.api.types.is_numeric_dtype(df[col]):
+                if self.numeric_strategy == "mean":
+                    self._statistics[col] = df[col].mean()
+                elif self.numeric_strategy == "median":
+                    self._statistics[col] = df[col].median()
+                elif self.numeric_strategy == "constant":
+                    self._statistics[col] = self.fill_value
+            else:
+                if self.categorical_strategy == "mode":
+                    modes = df[col].mode()
+                    # Safely handle multiple modes or empty modes
+                    self._statistics[col] = modes.iloc[0] if not modes.empty else "Unknown"
+                elif self.categorical_strategy == "constant":
+                    self._statistics[col] = self.fill_value
+                    
+        logger.info(f"Fitted imputer for {len(self._statistics)} columns")
         return self
-
-    def transform(self, df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
-        """Impute missing values in the specified columns."""
-        if not self._is_fitted:
-            raise RuntimeError("Imputer must be fitted before transform.")
+        
+    def transform(self, df: pd.DataFrame) -> pd.DataFrame:
+        """
+        Applies the imputed values to the dataframe.
+        """
+        if not self._statistics:
+            logger.warning("Imputer has not been fitted. Returning original dataframe.")
+            return df
             
-        df_imputed = df.copy()
-        for col in columns:
-            if col in self.imputers and col in df_imputed.columns:
-                # Use df[[col]] to maintain 2D array structure expected by sklearn
-                df_imputed[col] = self.imputers[col].transform(df_imputed[[col]])
-            elif col not in self.imputers:
-                logger.debug(f"No fitted imputer for column: {col}")
+        result = df.copy()
+        for col, value in self._statistics.items():
+            if col in result.columns:
+                # Avoid deprecated fillna behavior on series with categorical type
+                if result[col].dtype.name == "category" and value not in result[col].cat.categories:
+                    result[col] = result[col].cat.add_categories([value])
+                result[col] = result[col].fillna(value)
                 
-        return df_imputed
-
-    def fit_transform(self, df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
-        """Fit and transform."""
-        return self.fit(df, columns).transform(df, columns)
+        logger.info("Transformation complete")
+        return result
+        
+    def fit_transform(self, df: pd.DataFrame, columns: Optional[List[str]] = None) -> pd.DataFrame:
+        return self.fit(df, columns).transform(df)
