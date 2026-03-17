@@ -1,56 +1,59 @@
 import pandas as pd
-import numpy as np
+from typing import List, Dict, Union, Optional
+from sklearn.impute import SimpleImputer
 import logging
 
 logger = logging.getLogger(__name__)
 
-class DataImputer:
-    """Handles missing value imputation with support for multiple strategies."""
+class MissingValueImputer:
+    """Imputes missing values in dataframes."""
     
-    def __init__(self, strategy: str = 'mean', fill_value=None):
+    def __init__(self, strategy: str = 'mean', fill_value: Optional[Union[int, float, str]] = None):
+        """
+        Args:
+            strategy: 'mean', 'median', 'most_frequent', or 'constant'
+            fill_value: Value to use when strategy is 'constant'
+        """
         self.strategy = strategy
         self.fill_value = fill_value
-        self.statistics_ = {}
-
-    def fit(self, X):
-        if not isinstance(X, pd.DataFrame):
-            X = pd.DataFrame(X)
-
-        for col in X.columns:
-            if self.strategy == 'mean':
-                val = X[col].mean()
-            elif self.strategy == 'median':
-                val = X[col].median()
-            elif self.strategy == 'most_frequent':
-                mode_vals = X[col].mode()
-                val = mode_vals.iloc[0] if not mode_vals.empty else np.nan
-            elif self.strategy == 'constant':
-                val = self.fill_value
-            else:
-                raise ValueError(f"Unknown strategy: {self.strategy}")
-
-            # Fallback for completely empty or NaN columns to prevent downstream failures
-            if pd.isna(val) and self.strategy != 'constant':
-                logger.warning(f"Column '{col}' resulted in NaN statistic during fit. Defaulting to 0.")
-                val = 0.0
-
-            self.statistics_[col] = val
+        self.imputers: Dict[str, SimpleImputer] = {}
+        self._is_fitted = False
+        
+    def fit(self, df: pd.DataFrame, columns: List[str]) -> 'MissingValueImputer':
+        """Fit imputers to the specified columns."""
+        for col in columns:
+            if col not in df.columns:
+                logger.warning(f"Column {col} not found in dataframe during fit.")
+                continue
+                
+            imputer = SimpleImputer(strategy=self.strategy, fill_value=self.fill_value)
+            
+            # Skip fitting if column is entirely NaN and strategy isn't constant
+            if df[col].isna().all() and self.strategy != 'constant':
+                logger.warning(f"Column {col} is entirely NaN. Cannot fit with strategy {self.strategy}.")
+                continue
+                
+            imputer.fit(df[[col]])
+            self.imputers[col] = imputer
+            
+        self._is_fitted = True
         return self
 
-    def transform(self, X):
-        if not isinstance(X, pd.DataFrame):
-            is_df = False
-            df = pd.DataFrame(X)
-        else:
-            is_df = True
-            df = X.copy()
+    def transform(self, df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
+        """Impute missing values in the specified columns."""
+        if not self._is_fitted:
+            raise RuntimeError("Imputer must be fitted before transform.")
+            
+        df_imputed = df.copy()
+        for col in columns:
+            if col in self.imputers and col in df_imputed.columns:
+                # Use df[[col]] to maintain 2D array structure expected by sklearn
+                df_imputed[col] = self.imputers[col].transform(df_imputed[[col]])
+            elif col not in self.imputers:
+                logger.debug(f"No fitted imputer for column: {col}")
+                
+        return df_imputed
 
-        for col in df.columns:
-            if col in self.statistics_:
-                fill_val = self.statistics_[col]
-                df[col] = df[col].fillna(fill_val)
-
-        return df if is_df else df.values
-
-    def fit_transform(self, X):
-        return self.fit(X).transform(X)
+    def fit_transform(self, df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
+        """Fit and transform."""
+        return self.fit(df, columns).transform(df, columns)
