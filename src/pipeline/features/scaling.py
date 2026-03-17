@@ -1,85 +1,45 @@
-"""
-Feature scaling module.
-
-Provides classes and functions for scaling numerical features
-using various strategies such as standardization and normalization.
-"""
-
-from typing import List, Optional
 import pandas as pd
 import numpy as np
+from typing import Union, List, Optional
 from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler
 
-
 class FeatureScaler:
-    """
-    Applies scaling to numerical features to ensure they are on a similar scale,
-    which is important for many machine learning algorithms.
-    """
+    """Scales numerical features using various scikit-learn scalers."""
+    
+    def __init__(self, method: str = 'standard'):
+        self.method = method
+        self.scaler = self._get_scaler()
+        self.feature_names_in_ = None
 
-    def __init__(self, method: str = "standard", columns: Optional[List[str]] = None):
-        """
-        Initialize the FeatureScaler.
-
-        Args:
-            method: The scaling method ('standard', 'minmax', or 'robust').
-            columns: Optional list of columns to scale. If None, scales all numeric columns.
-        """
-        self.method = method.lower()
-        self.columns = columns
-        
-        if self.method == "standard":
-            self.scaler = StandardScaler()
-        elif self.method == "minmax":
-            self.scaler = MinMaxScaler()
-        elif self.method == "robust":
-            self.scaler = RobustScaler()
+    def _get_scaler(self):
+        if self.method == 'standard':
+            return StandardScaler()
+        elif self.method == 'minmax':
+            return MinMaxScaler()
+        elif self.method == 'robust':
+            return RobustScaler()
         else:
-            raise ValueError(f"Unknown scaling method: {method}")
+            raise ValueError(f"Unknown scaling method: {self.method}")
 
-    def fit(self, df: pd.DataFrame) -> 'FeatureScaler':
-        """
-        Fit the scaler to the dataframe.
-
-        Args:
-            df: The input pandas DataFrame.
-
-        Returns:
-            Self, for method chaining.
-        """
-        cols = self.columns if self.columns else df.select_dtypes(include=[np.number]).columns
-        if not len(cols):
-            return self
-            
-        self.scaler.fit(df[cols])
+    def fit(self, X: Union[pd.DataFrame, np.ndarray], y=None):
+        if isinstance(X, pd.DataFrame):
+            self.feature_names_in_ = X.columns.tolist()
+        self.scaler.fit(X)
         return self
 
-    def transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        Transform the dataframe using the fitted scaler.
-
-        Args:
-            df: The input pandas DataFrame.
-
-        Returns:
-            A new DataFrame with scaled numeric columns.
-        """
-        cols = self.columns if self.columns else df.select_dtypes(include=[np.number]).columns
-        if not len(cols):
-            return df
-
-        df_out = df.copy()
-        df_out[cols] = self.scaler.transform(df[cols])
-        return df_out
+    def transform(self, X: Union[pd.DataFrame, np.ndarray]) -> Union[pd.DataFrame, np.ndarray]:
+        if isinstance(X, pd.DataFrame) and self.feature_names_in_ is not None:
+            missing_cols = set(self.feature_names_in_) - set(X.columns)
+            if missing_cols:
+                raise ValueError(f"Missing columns in transform: {missing_cols}")
+            # Reorder columns to match fit
+            X = X[self.feature_names_in_]
+            
+        scaled_data = self.scaler.transform(X)
         
-    def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        Fit and transform the dataframe in a single operation.
+        if isinstance(X, pd.DataFrame):
+            return pd.DataFrame(scaled_data, columns=X.columns, index=X.index)
+        return scaled_data
 
-        Args:
-            df: The input pandas DataFrame.
-
-        Returns:
-            A new DataFrame with scaled numeric columns.
-        """
-        return self.fit(df).transform(df)
+    def fit_transform(self, X: Union[pd.DataFrame, np.ndarray], y=None) -> Union[pd.DataFrame, np.ndarray]:
+        return self.fit(X, y).transform(X)
