@@ -1,58 +1,68 @@
-import pandas as pd
-from typing import List, Optional
-from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler
-from pipeline.utils.logger import get_logger
-from pipeline.exceptions import PipelineError
+import logging
+from typing import Dict, List, Union
 
-logger = get_logger(__name__)
+import numpy as np
+import pandas as pd
+from sklearn.preprocessing import MinMaxScaler, RobustScaler, StandardScaler
+
+logger = logging.getLogger(__name__)
+
 
 class FeatureScaler:
     """
-    Stateful feature scaler to ensure consistent transformations
-    between training and inference datasets without data leakage.
+    Refactored FeatureScaler to support multiple scaling strategies and maintain state 
+    for transforming validation/test sets consistently.
     """
-    def __init__(self, method: str = 'standard', columns: Optional[List[str]] = None):
-        self.method = method.lower()
-        self.columns = columns
-        self.scaler = self._get_scaler()
-        self._is_fitted = False
-
-    def _get_scaler(self):
-        scalers = {
-            'standard': StandardScaler(),
-            'minmax': MinMaxScaler(),
-            'robust': RobustScaler()
-        }
-        if self.method not in scalers:
-            raise PipelineError(f"Unknown scaling method: {self.method}. Available methods: {list(scalers.keys())}")
-        return scalers[self.method]
-
-    def fit(self, df: pd.DataFrame) -> 'FeatureScaler':
-        """Fits the scaler to the specified columns."""
-        self.columns = self.columns if self.columns else df.select_dtypes(include=['number']).columns.tolist()
+    
+    def __init__(self, strategy: str = 'standard'):
+        self.strategy = strategy.lower()
+        self.scalers: Dict[str, Union[StandardScaler, MinMaxScaler, RobustScaler]] = {}
         
-        if not self.columns:
-            logger.warning("No numeric columns found to scale.")
-            return self
-            
-        self.scaler.fit(df[self.columns])
-        self._is_fitted = True
-        logger.info(f"Fitted {self.method} scaler on {len(self.columns)} columns.")
-        return self
+    def _get_scaler(self):
+        if self.strategy == 'standard':
+            return StandardScaler()
+        elif self.strategy == 'minmax':
+            return MinMaxScaler()
+        elif self.strategy == 'robust':
+            return RobustScaler()
+        else:
+            raise ValueError(f"Unknown scaling strategy: {self.strategy}")
 
-    def transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Transforms the data using the fitted scaler."""
-        if not self._is_fitted:
-            raise PipelineError("Scaler must be fitted before calling transform.")
+    def fit_transform(self, df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
+        """
+        Fit scalers to the specified columns and return the transformed dataframe.
+        """
+        logger.info(f"Fitting and transforming {len(columns)} columns using {self.strategy} scaling.")
+        result = df.copy()
+        
+        for col in columns:
+            if col not in result.columns:
+                logger.warning(f"Column '{col}' not found in DataFrame. Skipping.")
+                continue
+                
+            scaler = self._get_scaler()
+            col_data = result[[col]].values
+            result[col] = scaler.fit_transform(col_data)
+            self.scalers[col] = scaler
             
-        if not self.columns:
-            return df.copy()
-            
-        df_scaled = df.copy()
-        df_scaled[self.columns] = self.scaler.transform(df[self.columns])
-        logger.debug(f"Successfully transformed {len(self.columns)} columns.")
-        return df_scaled
+        return result
 
-    def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Convenience method to fit and transform in one step."""
-        return self.fit(df).transform(df)
+    def transform(self, df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
+        """
+        Transform the specified columns using previously fitted scalers.
+        """
+        logger.info(f"Transforming {len(columns)} columns using fitted scalers.")
+        result = df.copy()
+        
+        for col in columns:
+            if col not in self.scalers:
+                logger.warning(f"No fitted scaler found for column '{col}'. Skipping.")
+                continue
+            if col not in result.columns:
+                logger.warning(f"Column '{col}' not found in DataFrame. Skipping.")
+                continue
+                
+            scaler = self.scalers[col]
+            result[col] = scaler.transform(result[[col]].values)
+            
+        return result
