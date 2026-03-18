@@ -1,30 +1,37 @@
 import logging
 import sys
-from pipeline.config import get_config
+import os
+from typing import Optional
 
-
-def setup_logger(name: str) -> logging.Logger:
+def setup_logger(name: str, level: Optional[str] = None) -> logging.Logger:
     """
-    Configure and return a standard logger for the pipeline.
-    
-    Args:
-        name (str): Name of the logger (typically __name__ of the calling module).
-        
-    Returns:
-        logging.Logger: Configured logger instance.
+    Configure and return a structured logger for the pipeline.
     """
-    config = get_config()
     logger = logging.getLogger(name)
-
+    
+    log_level_str = level or os.getenv("LOG_LEVEL", "INFO")
+    log_level = getattr(logging, log_level_str.upper(), logging.INFO)
+    
+    logger.setLevel(log_level)
+    
     if not logger.handlers:
-        formatter = logging.Formatter(
-            "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-        )
         handler = logging.StreamHandler(sys.stdout)
+        handler.setLevel(log_level)
+        
+        formatter = logging.Formatter(
+            '%(asctime)s - %(name)s - [%(levelname)s] - %(message)s',
+            datefmt='%Y-%m-%d %H:%M:%S'
+        )
         handler.setFormatter(formatter)
         logger.addHandler(handler)
-
-    # Set log level dynamically based on config
-    logger.setLevel(getattr(logging, config.log_level.upper(), logging.INFO))
-    
+        
+        # Prevent log messages from being propagated to the root logger
+        logger.propagate = False
+        
     return logger
+
+def get_logger(name: str) -> logging.Logger:
+    """
+    Retrieve an existing logger or create a new one with environment defaults.
+    """
+    return setup_logger(name)
