@@ -1,54 +1,58 @@
 import pandas as pd
-import numpy as np
 from typing import List, Optional
+from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler
 from pipeline.utils.logger import get_logger
+from pipeline.exceptions import PipelineError
 
 logger = get_logger(__name__)
 
-class Scaler:
+class FeatureScaler:
     """
-    Scales numerical features.
+    Stateful feature scaler to ensure consistent transformations
+    between training and inference datasets without data leakage.
     """
-    
-    def __init__(self, method: str = "standard"):
-        if method not in ["standard", "minmax"]:
-            raise ValueError(f"Unsupported scaling method: {method}")
-        self.method = method
-        self._params = {}
+    def __init__(self, method: str = 'standard', columns: Optional[List[str]] = None):
+        self.method = method.lower()
+        self.columns = columns
+        self.scaler = self._get_scaler()
+        self._is_fitted = False
+
+    def _get_scaler(self):
+        scalers = {
+            'standard': StandardScaler(),
+            'minmax': MinMaxScaler(),
+            'robust': RobustScaler()
+        }
+        if self.method not in scalers:
+            raise PipelineError(f"Unknown scaling method: {self.method}. Available methods: {list(scalers.keys())}")
+        return scalers[self.method]
+
+    def fit(self, df: pd.DataFrame) -> 'FeatureScaler':
+        """Fits the scaler to the specified columns."""
+        self.columns = self.columns if self.columns else df.select_dtypes(include=['number']).columns.tolist()
         
-    def fit(self, df: pd.DataFrame, columns: List[str]) -> 'Scaler':
-        for col in columns:
-            if not pd.api.types.is_numeric_dtype(df[col]):
-                logger.warning(f"Column {col} is not numeric. Skipping.")
-                continue
-                
-            if self.method == "standard":
-                mean = df[col].mean()
-                std = df[col].std()
-                if std == 0 or pd.isna(std):
-                    logger.warning(f"Column {col} has zero or NaN variance. Setting scale to 1.0 to avoid division by zero.")
-                    std = 1.0
-                self._params[col] = {"mean": mean, "std": std}
-            elif self.method == "minmax":
-                min_val = df[col].min()
-                max_val = df[col].max()
-                if min_val == max_val or pd.isna(min_val):
-                    logger.warning(f"Column {col} has zero range. Setting scale range to 1.0 to avoid division by zero.")
-                    max_val = min_val + 1.0
-                self._params[col] = {"min": min_val, "max": max_val}
-                
-        logger.info(f"Fitted scaler using {self.method} method for {len(self._params)} columns")
+        if not self.columns:
+            logger.warning("No numeric columns found to scale.")
+            return self
+            
+        self.scaler.fit(df[self.columns])
+        self._is_fitted = True
+        logger.info(f"Fitted {self.method} scaler on {len(self.columns)} columns.")
         return self
-        
+
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        result = df.copy()
-        for col, params in self._params.items():
-            if col in result.columns:
-                if self.method == "standard":
-                    result[col] = (result[col] - params["mean"]) / params["std"]
-                elif self.method == "minmax":
-                    result[col] = (result[col] - params["min"]) / (params["max"] - params["min"])
-        return result
-        
-    def fit_transform(self, df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
-        return self.fit(df, columns).transform(df)
+        """Transforms the data using the fitted scaler."""
+        if not self._is_fitted:
+            raise PipelineError("Scaler must be fitted before calling transform.")
+            
+        if not self.columns:
+            return df.copy()
+            
+        df_scaled = df.copy()
+        df_scaled[self.columns] = self.scaler.transform(df[self.columns])
+        logger.debug(f"Successfully transformed {len(self.columns)} columns.")
+        return df_scaled
+
+    def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Convenience method to fit and transform in one step."""
+        return self.fit(df).transform(df)
