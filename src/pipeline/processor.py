@@ -1,63 +1,72 @@
+import logging
+from typing import List, Dict, Any, Optional
 import pandas as pd
-from typing import Dict, Any
-from .utils.logger import get_logger
-from .validation.validator import DataValidator
-from .features.engineering import FeatureEngineer
-from .monitoring.metrics import MetricsTracker
-from .exceptions import ProcessingError
 
-logger = get_logger(__name__)
+from src.pipeline.config import Config
+from src.pipeline.exceptions import ProcessingError
+
+logger = logging.getLogger(__name__)
 
 class DataProcessor:
-    """
-    Main data processor that orchestrates validation and feature engineering.
-    Refactored to cleanly separate train and inference logic and delegate feature generation.
-    """
-    def __init__(self, config: Dict[str, Any]):
+    """Handles core data cleaning and transformation tasks."""
+
+    def __init__(self, config: Config):
         self.config = config
-        self.validator = DataValidator(config.get('validation', {}))
-        self.feature_engineer = FeatureEngineer(config.get('features', {}))
-        self.metrics = MetricsTracker()
+        self._setup_processor()
 
-    def process_train(self, df: pd.DataFrame) -> pd.DataFrame:
+    def _setup_processor(self) -> None:
+        """Initialize processing rules from config."""
+        processor_config = self.config.get("processor", {})
+        self.drop_columns = processor_config.get("drop_columns", [])
+        self.fill_na_values = processor_config.get("fill_na_values", {})
+        self.datetime_columns = processor_config.get("datetime_columns", [])
+
+    def process(self, data: pd.DataFrame) -> pd.DataFrame:
         """
-        Processes training data (fits feature transformers).
+        Apply processing steps to the input DataFrame.
+        
+        Args:
+            data: Raw pandas DataFrame
+            
+        Returns:
+            Processed pandas DataFrame
+            
+        Raises:
+            ProcessingError: If processing fails
         """
-        logger.info(f"Starting training data processing. Initial shape: {df.shape}")
+        logger.debug(f"Starting data processing on DataFrame of shape {data.shape}")
+        
         try:
-            # Validate raw data
-            self.validator.validate(df)
+            df = data.copy()
+            df = self._remove_unwanted_columns(df)
+            df = self._handle_missing_values(df)
+            df = self._convert_datatypes(df)
             
-            # Feature Engineering (fit & transform)
-            processed_df = self.feature_engineer.fit_transform(df)
-            
-            # Record metrics
-            self.metrics.record_processing_metrics(
-                initial_rows=len(df),
-                final_rows=len(processed_df),
-                features_count=len(processed_df.columns)
-            )
-            
-            return processed_df
+            logger.debug(f"Finished processing. Output shape: {df.shape}")
+            return df
             
         except Exception as e:
-            logger.error(f"Error in process_train: {str(e)}")
-            raise ProcessingError(f"Failed to process training data: {str(e)}") from e
+            logger.error(f"Data processing failed: {str(e)}")
+            raise ProcessingError(f"Failed to process data: {str(e)}") from e
 
-    def process_inference(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        Processes inference/test data (uses fitted transformers).
-        """
-        logger.info(f"Starting inference data processing. Initial shape: {df.shape}")
-        try:
-            # Validate raw data
-            self.validator.validate(df)
-            
-            # Feature Engineering (transform only)
-            processed_df = self.feature_engineer.transform(df)
-            
-            return processed_df
-            
-        except Exception as e:
-            logger.error(f"Error in process_inference: {str(e)}")
-            raise ProcessingError(f"Failed to process inference data: {str(e)}") from e
+    def _remove_unwanted_columns(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Drop configured columns if they exist."""
+        cols_to_drop = [col for col in self.drop_columns if col in df.columns]
+        if cols_to_drop:
+            logger.debug(f"Dropping columns: {cols_to_drop}")
+            df = df.drop(columns=cols_to_drop)
+        return df
+
+    def _handle_missing_values(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Fill NA values based on configuration."""
+        for col, fill_val in self.fill_na_values.items():
+            if col in df.columns:
+                df[col] = df[col].fillna(fill_val)
+        return df
+
+    def _convert_datatypes(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Convert columns to appropriate dtypes."""
+        for col in self.datetime_columns:
+            if col in df.columns:
+                df[col] = pd.to_datetime(df[col], errors='coerce')
+        return df
