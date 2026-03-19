@@ -1,52 +1,26 @@
-# Python ML Data Pipeline 291
+# Python ML Data Pipeline
 
-A robust, scalable machine learning data pipeline written in Python.
+A robust and scalable machine learning data pipeline project designed to handle extraction, validation, feature engineering, and loading.
 
 ## Features
-- **Data Extraction & Loading**: Modular extractors and loaders for various data sources.
-- **Feature Engineering**: Comprehensive feature transformations, scaling, imputation, and selection.
-- **Data Validation**: Strict schema enforcement and anomaly detection.
-- **Monitoring**: Health checks, metrics tracking, and drift detection.
-- **Storage**: Pluggable storage backends including Local and AWS S3.
-
-## Installation
-
-```bash
-pip install -r requirements.txt
-```
-
-Alternatively, you can install the project as a package:
-
-```bash
-pip install -e .
-```
+- **Data Extraction & Loading**: Support for local and S3 storage.
+- **Feature Engineering**: Imputation, scaling, encoding, and selection.
+- **Data Validation**: Schema validation and data quality checks.
+- **Monitoring**: Health checks, alerts, and data drift detection.
+- **Orchestration**: Manage end-to-end pipeline execution.
 
 ## Documentation
-
-For detailed information about specific pipeline components, please refer to the following guides:
-
-- [Features & Engineering](docs/features.md)
-- [Storage Backends](docs/storage.md)
-- [Monitoring & Alerts](docs/monitoring.md)
+- [Architecture Overview](docs/architecture.md)
+- [Feature Engineering](docs/features.md)
+- [Storage Configuration](docs/storage.md)
 - [Data Validation](docs/validation.md)
+- [Monitoring & Alerts](docs/monitoring.md)
 
-## Quick Start
-
-Run the pipeline using the orchestrator:
-
-```python
-from pipeline.orchestrator.pipeline_manager import PipelineManager
-from pipeline.config import load_config
-
-config = load_config("config.yaml")
-manager = PipelineManager(config=config)
-manager.run()
-```
-
-## Development
-
-This project uses `pre-commit` to ensure code quality. Before committing, please install the pre-commit hooks:
-
+## Quickstart
 ```bash
-pre-commit install
+# Install dependencies
+pip install -r requirements.txt
+
+# Run the pipeline
+python -m src.pipeline.orchestrator.pipeline_manager
 ```
